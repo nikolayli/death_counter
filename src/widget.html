@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <style id="dynamic-fonts"></style>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: transparent;
+            overflow: hidden;
+        }
+        .counter-box {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 14px;
+        }
+        .label, .count {
+            text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.9);
+        }
+    </style>
+</head>
+<body>
+    <div class="counter-box">
+        <span class="label" id="label">DEATHS:</span>
+        <span class="count" id="count">0</span>
+    </div>
+
+    <script>
+        const labelEl = document.getElementById('label');
+        const countEl = document.getElementById('count');
+        const fontsEl = document.getElementById('dynamic-fonts');
+
+        function applyStyle(cfg) {
+            const fonts = [cfg.label_font, cfg.count_font]
+                .filter(Boolean)
+                .map(f => `family=${encodeURIComponent(f)}:ital,wght@0,700;1,700`)
+                .join('&');
+            if (fonts) {
+                fontsEl.textContent = `@import url('https://googleapis.com{fonts}&display=swap');`;
+            }
+
+            labelEl.textContent = cfg.label_text;
+            labelEl.style.fontFamily = `'${cfg.label_font}', sans-serif`;
+            labelEl.style.fontSize = cfg.label_size + 'px';
+            labelEl.style.color = cfg.label_color;
+            labelEl.style.fontStyle = cfg.label_italic ? 'italic' : 'normal';
+
+            countEl.style.fontFamily = `'${cfg.count_font}', sans-serif`;
+            countEl.style.fontSize = cfg.count_size + 'px';
+            countEl.style.color = cfg.count_color;
+            countEl.style.fontStyle = cfg.count_italic ? 'italic' : 'normal';
+        }
+
+        function connect() {
+            const ws = new WebSocket(`ws://${location.host}/ws`);
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                countEl.textContent = data.count;
+                if (data.config) applyStyle(data.config);
+            };
+            ws.onclose = () => setTimeout(connect, 1500);
+        }
+        connect();
+    </script>
+</body>
+</html>

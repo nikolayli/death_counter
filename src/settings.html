@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Настройки счётчика смертей</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #141417; color: #eee; max-width: 680px; margin: 30px auto; padding: 0 20px; }
+        h1 { font-size: 22px; margin-bottom: 10px; }
+        .card { background: #1e1e24; padding: 18px; border-radius: 10px; margin-bottom: 16px; border: 1px solid #2e2e36; }
+        .row { display: flex; gap: 12px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
+        label { flex: 1; min-width: 180px; font-size: 14px; color: #bbb; }
+        input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid #3a3a45; background: #121216; color: #fff; margin-top: 4px; }
+        input[type="color"] { width: 50px; height: 36px; border: none; background: none; cursor: pointer; }
+        button { background: #9146ff; color: white; border: none; padding: 10px 18px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px; }
+        button:hover { background: #772ce8; }
+        button.sec { background: #2f2f38; }
+        button.sec:hover { background: #3f3f4b; }
+        .warn { background: #4a1818; border: 1px solid #a33; padding: 12px; border-radius: 8px; margin-bottom: 16px; display: none; }
+        code { background: #000; padding: 3px 6px; border-radius: 4px; }
+        .obs-url { background: #121216; padding: 10px; border-radius: 6px; font-family: monospace; display: flex; justify-content: space-between; align-items: center; }
+        .status { color: #4ade80; font-size: 14px; margin-left: 12px; }
+    </style>
+</head>
+<body>
+    <h1>Счётчик смертей для Twitch</h1>
+
+    <div class="warn" id="perm-warn">
+        <b>⚠️ Нет доступа к клавиатуре в Linux!</b><br>
+        Горячие клавиши не сработают, пока вы не выполните в терминале:<br><br>
+        <code>sudo usermod -aG input $USER</code><br><br>
+        После этого перезайдите в систему (Log out / Log in).
+    </div>
+
+    <div class="card">
+        <div style="font-size: 13px; color: #aaa; margin-bottom: 6px;">Ссылка для источника «Браузер» в OBS:</div>
+        <div class="obs-url">
+            <span>http://127.0.0.1:8080</span>
+            <button class="sec" onclick="navigator.clipboard.writeText('http://127.0.0.1:8080')">Копировать</button>
+        </div>
+        <div class="row" style="margin-top: 14px; margin-bottom: 0;">
+            <span>Текущий счёт: <b id="cur-count" style="font-size: 20px;">0</b></span>
+            <button class="sec" onclick="action('inc')">+1</button>
+            <button class="sec" onclick="action('dec')">-1</button>
+            <button class="sec" onclick="action('reset')">Сброс (0)</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Twitch и Горячие клавиши</h3>
+        <div class="row">
+            <label>Ник канала на Twitch (команды чата: d+ и d-)
+                <input type="text" id="channel">
+            </label>
+        </div>
+        <div class="row">
+            <label>Добавить (+1)<input type="text" id="hotkey_add"></label>
+            <label>Убавить (-1)<input type="text" id="hotkey_sub"></label>
+            <label>Сброс (0)<input type="text" id="hotkey_reset"></ style="font-size: 12px; color: #888;">
+    </div>
+
+    <div class="card">
+        <h3>Внешний вид в OBS</h3>
+        <div class="row">
+            <label>Текст надписи<input type="text" id="label_text"></label>
+            <label>Шрифт надписи (Google Fonts)<input type="text" id="label_font"></label>
+            <label>Размер (px)<input type="number" id="label_size"></label>
+            <label>Цвет<br><input type="color" id="label_color"></label>
+            <label><br><input type="checkbox" id="label_italic"> Курсив</label>
+        </div>
+        <div class="row">
+            <label>Шрифт цифры (Google Fonts)<input type="text" id="count_font"></label>
+            <label>Размер (px)<input type="number" id="count_size"></label>
+            <label>Цвет<br><input type="color" id="count_color"></label>
+            <label><br><input type="checkbox" id="count_italic"> Курсив</label>
+        </div>
+    </div>
+
+    <button onclick="save()">Сохранить настройки</button>
+    <span class="status" id="status"></span>
+
+    <script>
+        async function load() {
+            const res = await fetch('/api/state');
+            const data = await res.json();
+            document.getElementById('cur-count').textContent = data.count;
+            if (!data.has_input_access) document.getElementById('perm-warn').style.display = 'block';
+
+            const c = data.config;
+            for (const key of Object.keys(c)) {
+                const el = document.getElementById(key);
+                if (!el) continue;
+                if (el.type === 'checkbox') el.checked = c[key];
+                else el.value = c[key];
+            }
+        }
+
+        async function save() {
+            const fields = ['channel', 'hotkey_add', 'hotkey_sub', 'hotkey_reset', 'label_text', 'label_font', 'label_size', 'label_color', 'label_italic', 'count_font', 'count_size', 'count_color', 'count_italic'];
+            const payload = {};
+            for (const f of fields) {
+                const el = document.getElementById(f);
+                if (el.type === 'checkbox') payload[f] = el.checked;
+                else if (el.type === 'number') payload[f] = Number(el.value);
+                else payload[f] = el.value;
+            }
+            const res = await fetch('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const st = document.getElementById('status');
+            st.textContent = res.ok ? '✅ Сохранено!' : '❌ Ошибка в названии клавиши!';
+            setTimeout(() => st.textContent = '', 3000);
+        }
+
+        async function action(act) {
+            const res = await fetch('/api/' + act, { method: 'POST' });
+            const val = await res.text();
+            document.getElementById('cur-count').textContent = val;
+        }
+
+        load();
+    </script>
+</body>
+</html>
